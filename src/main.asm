@@ -29,7 +29,35 @@ puts:
   pop si 
   ret
 
-  
+;
+;Take user input and echo it onto the screen
+;
+;Params
+; -ds:sipoint to the string
+
+echo:
+  mov si , buffer
+
+.read:
+  mov ah, 0x00
+  int 0x16
+
+  cmp al, 0x0D
+  je .done
+
+  mov [si], al
+  inc si
+
+  jmp .read
+
+.done:
+  mov  byte [si],0
+  mov si , buffer
+  call puts
+  ret
+
+
+buffer times 64 db 0
 
 main:
   ;setup data segment
@@ -44,6 +72,7 @@ main:
   ;print message
   mov si ,msg_hello
   call puts
+  call echo
 
   hlt
 

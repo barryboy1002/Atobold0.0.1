@@ -106,18 +106,137 @@ main:
   mov ss, ax
   mov sp ,0x7C00 ;stack grows downwards so it will from where we are loaded in memory that is the start of our os
   
+  ;read something from floppy disk
+  ;BIOS should set dl  to drive number
+  mov [ebr_driver_number], dl
+  
+  mov ax ,1                   ;LBA=1 second sector from disk
+  mov cl, 1                   ; 1 sector to read
+  mov bx, 0x7E00              ;data should be after the bootloader
+  call disk_read
+
   ;print message
   mov si ,msg_hello
+
   call puts
-  call echo
 
   hlt
 
+floppy_error:
+  mov si, msg_read_failed
+  call puts
+  jmp wait_key_and_reboot
+
+wait_key_and_reboot:
+  mov ah,0 
+  int 16h 
+  jmp 0FFFFH:0
 .halt:
-  jmp .halt
+  cli       ;disable interrupts 
+  hlt
+
+
+;
+;Disk routines
+;
+
+;
+;Convert an LBA address to CHS
+;Parameters
+;  -ax: hold the LBA to a CHS address
+;returns
+; -cx[bits 0-5]:sector number
+; -cx[bits 5-16]: cylinder
+; -dh: head 
+
+lba_to_chs:
+  push ax
+  push dx
+
+  xor dx, dx                        ; clearing dx
+  div word[bdb_sectors_per_cluster] ; ax = LBA/bdb_sectors_per_cluster
+                                    ; dx = LBA % bdb_sectors_per_cluster
+  inc dx
+  mov cx ,dx                        ;dx = (LBA % bdb_sectors_per_cluster + 1) = sector
+
+  xor dx, dx
+  div word[bdb_head_count]          ;ax = (LBA /bdb_sector_per_track) /heads = cylinder
+                                    ;dx = (LBA / bdb_sectors_per_track ) % heads = heads
+  mov dh , dl                       ;dh = head
+  mov ch, al                        ;ch = cylinder (lower 8 bits)
+  shl ah,6
+  or cl,  ah                        ;put  upper 2 bits of  cylinder  in CL
+
+  pop ax
+  mov dl, al                        ;restore dl 
+  pop ax
+  ret
+
+
+;Reads sectors from disk
+;Parameters:
+; - ax : LBA address
+; - cl : number of sectors to read
+; - dl : drive number
+; - es:bx : memory address where to store and read data
+;
+
+disk_read:
+  push ax           ;save registers we will modify
+  push bx
+  push cx
+  push dx
+  push di
+
+  push cx             ;temporarily save cl (number of sectors)
+  call lba_to_chs     ;compute CHS
+  pop ax              ;AL = the number of sectors to read
+
+  mov ah ,02h 
+  mov di ,3
+
+.retry:
+  pusha               ;save all registers to the stack using pusha 
+  stc                 ; set the carryflag, some bioses don't set it 
+  int 13h             ;carry flag cleared = success
+  jnc .done
+
+  popa
+  call disk_reset
+
+  dec di 
+  test di, di 
+  jnz .retry
+.fail:
+  jmp floppy_error
+
+.done:
+  popa
+  
+  push di           ;restore  registers we have modified
+  push dx
+  push cx
+  push bx
+  push ax
+  
+  ret
+
+;
+;Disk reset
+;Parameter:
+; - dl:drive number
+disk_reset:
+  pusha
+  mov ah,0 
+  stc
+  int 13h 
+  jc floppy_error
+  popa
+  ret
 
 
 msg_hello: db "Hello world!",ENDL, 0
+msg_read_failed: db "Floppy disk failed to read rebooting",ENDL, 0
   
 times 510 -($-$$) db 0 
 dw 0AA55h

@@ -1,0 +1,7 @@
+megs : 128
+romimage : file=/mnt/myPackages/Bochs/bochs/bios/BIOS-bochs-latest, address=0xfffe0000
+vgaromimage : file=/mnt/myPackages/Bochs/bochs/bios/VGABIOS-lgpl/VGABIOS-lgpl-latest.bin
+floppya: 1_44=build/main_floppy.img, status=inserted
+boot : floppy 
+mouse : enabled=0
+display_library: sdl2 
